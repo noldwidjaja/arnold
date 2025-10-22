@@ -3,6 +3,7 @@ export interface KnowledgeEntry {
   category: 'technical' | 'product';
   question: string;
   answer: string;
+  format: 'markdown' | 'text' | 'html' | 'json' | 'code';
   tags: string[];
   createdAt: Date;
   updatedAt: Date;

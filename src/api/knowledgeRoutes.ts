@@ -72,12 +72,12 @@ router.get('/category/:category', async (req: Request, res: Response) => {
  */
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const { category, question, answer, tags } = req.body;
+    const { category, question, answer, format, tags } = req.body;
 
-    if (!category || !question || !answer) {
+    if (!category || !question || !answer || !format) {
       return res.status(400).json({
         success: false,
-        error: 'Missing required fields: category, question, answer',
+        error: 'Missing required fields: category, question, answer, format',
       });
     }
 
@@ -88,10 +88,19 @@ router.post('/', async (req: Request, res: Response) => {
       });
     }
 
+    const validFormats = ['markdown', 'text', 'html', 'json', 'code'];
+    if (!validFormats.includes(format)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid format. Must be one of: markdown, text, html, json, code',
+      });
+    }
+
     const entry = await knowledgeStore.addKnowledge({
       category,
       question,
       answer,
+      format,
       tags: tags || [],
     });
 
@@ -116,7 +125,7 @@ router.put('/:id', async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, error: 'ID parameter is required' });
     }
 
-    const { category, question, answer, tags } = req.body;
+    const { category, question, answer, format, tags } = req.body;
 
     const updates: Partial<Omit<KnowledgeEntry, 'id' | 'createdAt' | 'updatedAt'>> = {};
     if (category !== undefined) {
@@ -130,6 +139,16 @@ router.put('/:id', async (req: Request, res: Response) => {
     }
     if (question !== undefined) updates.question = question;
     if (answer !== undefined) updates.answer = answer;
+    if (format !== undefined) {
+      const validFormats = ['markdown', 'text', 'html', 'json', 'code'];
+      if (!validFormats.includes(format)) {
+        return res.status(400).json({
+          success: false,
+          error: 'Invalid format. Must be one of: markdown, text, html, json, code',
+        });
+      }
+      updates.format = format;
+    }
     if (tags !== undefined) updates.tags = tags;
 
     const entry = await knowledgeStore.updateKnowledge(id, updates);

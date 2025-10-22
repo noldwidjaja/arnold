@@ -1,5 +1,6 @@
 import { KnowledgeEntry } from './types';
 import { ChromaClient, Collection } from "chromadb";
+import { chunkContent } from './utils/contentChunker';
 
 /**
  * ChromaDB-backed knowledge store for Arnold's technical and product knowledge
@@ -51,6 +52,7 @@ export class KnowledgeStore {
 
   /**
    * Add a new knowledge entry with vector embedding
+   * Chunks content based on format for better semantic search
    */
   async addKnowledge(entry: Omit<KnowledgeEntry, 'id' | 'createdAt' | 'updatedAt'>): Promise<KnowledgeEntry> {
     const collection = await this.ensureInitialized();
@@ -65,22 +67,67 @@ export class KnowledgeStore {
       updatedAt: now,
     };
 
-    // Create searchable document by combining question and answer
-    const document = `${entry.question} ${entry.answer}`;
+    // Chunk the answer content based on format
+    const chunks = chunkContent(entry.answer, entry.format);
 
-    // Add to ChromaDB with automatic embedding
-    await collection.add({
-      ids: [id],
-      documents: [document],
-      metadatas: [{
-        category: entry.category,
-        question: entry.question,
-        answer: entry.answer,
-        tags: JSON.stringify(entry.tags),
-        createdAt: now.toISOString(),
-        updatedAt: now.toISOString(),
-      }],
-    });
+    // If we have multiple chunks, store each separately for better semantic search
+    if (chunks.length > 1) {
+      const chunkIds: string[] = [];
+      const documents: string[] = [];
+      const metadatas: any[] = [];
+
+      chunks.forEach((chunk, index) => {
+        const chunkId = `${id}-chunk-${index}`;
+        chunkIds.push(chunkId);
+
+        // Create searchable document by combining question with chunk content
+        documents.push(`${entry.question} ${chunk.content}`);
+
+        metadatas.push({
+          parentId: id,
+          category: entry.category,
+          question: entry.question,
+          answer: entry.answer,
+          format: entry.format,
+          tags: JSON.stringify(entry.tags),
+          chunkIndex: chunk.metadata.chunkIndex,
+          totalChunks: chunk.metadata.totalChunks,
+          chunkHeading: chunk.metadata.heading || '',
+          chunkLevel: chunk.metadata.level || 0,
+          createdAt: now.toISOString(),
+          updatedAt: now.toISOString(),
+        });
+      });
+
+      // Add all chunks to ChromaDB
+      await collection.add({
+        ids: chunkIds,
+        documents,
+        metadatas,
+      });
+    } else {
+      // Single document, store as before
+      const document = `${entry.question} ${entry.answer}`;
+
+      await collection.add({
+        ids: [id],
+        documents: [document],
+        metadatas: [{
+          parentId: id,
+          category: entry.category,
+          question: entry.question,
+          answer: entry.answer,
+          format: entry.format,
+          tags: JSON.stringify(entry.tags),
+          chunkIndex: 0,
+          totalChunks: 1,
+          chunkHeading: '',
+          chunkLevel: 0,
+          createdAt: now.toISOString(),
+          updatedAt: now.toISOString(),
+        }],
+      });
+    }
 
     return knowledgeEntry;
   }
@@ -102,24 +149,17 @@ export class KnowledgeStore {
       updatedAt: now,
     };
 
-    // Create updated document
-    const document = `${updated.question} ${updated.answer}`;
+    // Delete old chunks
+    await this.deleteKnowledge(id);
 
-    // Update in ChromaDB
-    await collection.update({
-      ids: [id],
-      documents: [document],
-      metadatas: [{
-        category: updated.category,
-        question: updated.question,
-        answer: updated.answer,
-        tags: JSON.stringify(updated.tags),
-        createdAt: existing.createdAt.toISOString(),
-        updatedAt: now.toISOString(),
-      }],
+    // Re-add with new chunking
+    return await this.addKnowledge({
+      category: updated.category,
+      question: updated.question,
+      answer: updated.answer,
+      format: updated.format,
+      tags: updated.tags,
     });
-
-    return updated;
   }
 
   /**
@@ -231,15 +271,23 @@ export class KnowledgeStore {
   }
 
   /**
-   * Delete knowledge entry
+   * Delete knowledge entry and all its chunks
    */
   async deleteKnowledge(id: string): Promise<boolean> {
     const collection = await this.ensureInitialized();
 
     try {
-      await collection.delete({
-        ids: [id],
-      });
+      // Delete main entry and all chunks (chunks have ids like: id-chunk-0, id-chunk-1, etc.)
+      const allResults = await collection.get();
+      const idsToDelete = allResults.ids.filter(entryId =>
+        entryId === id || entryId.startsWith(`${id}-chunk-`)
+      );
+
+      if (idsToDelete.length > 0) {
+        await collection.delete({
+          ids: idsToDelete,
+        });
+      }
       return true;
     } catch (error) {
       console.error('Error deleting knowledge:', error);
@@ -292,11 +340,15 @@ export class KnowledgeStore {
    * Convert ChromaDB metadata to KnowledgeEntry
    */
   private metadataToKnowledgeEntry(id: string, metadata: Record<string, unknown>): KnowledgeEntry {
+    // If this is a chunk, use the parentId
+    const actualId = (metadata.parentId as string) || id;
+
     return {
-      id,
+      id: actualId,
       category: metadata.category as 'technical' | 'product',
       question: metadata.question as string,
       answer: metadata.answer as string,
+      format: metadata.format as 'markdown' | 'text' | 'html' | 'json' | 'code',
       tags: JSON.parse(metadata.tags as string) as string[],
       createdAt: new Date(metadata.createdAt as string),
       updatedAt: new Date(metadata.updatedAt as string),
