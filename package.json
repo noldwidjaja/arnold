@@ -1,0 +1,40 @@
+{
+  "name": "arnold",
+  "version": "1.0.0",
+  "description": "Arnold - AI-powered knowledge assistant for Slack, powered by Claude",
+  "main": "dist/server.js",
+  "scripts": {
+    "start": "node dist/server.js",
+    "dev": "nodemon --watch src --ext ts --exec ts-node src/server.ts",
+    "build": "tsc",
+    "clean": "rm -rf dist",
+    "prebuild": "npm run clean",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/paper-indonesia/arnold.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/paper-indonesia/arnold/issues"
+  },
+  "homepage": "https://github.com/paper-indonesia/arnold#readme",
+  "devDependencies": {
+    "@types/express": "^5.0.3",
+    "@types/node": "^24.8.0",
+    "nodemon": "^3.1.10",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.67.0",
+    "@chroma-core/default-embed": "^0.1.8",
+    "@slack/bolt": "^4.5.0",
+    "chromadb": "^3.0.17",
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0"
+  }
+}

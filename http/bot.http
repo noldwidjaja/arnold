@@ -1,0 +1,14 @@
+#########
+curl -X POST http://localhost:3000/api/knowledge \
+    -H "Content-Type: application/json" \
+    -d '{
+      "category": "technical",
+      "question": "What is our tech stack?",
+      "answer": "We use mainly Golang with a little bit of Node.js, TypeScript, and PHP. For databases we have MySQL and ArangoDB for tech, and MongoDB is also used for the data team. We use RabbitMQ for message brokers, and redis for caching.",
+      "tags": ["architecture", "tech-stack"]
+    }'
+
+########
+curl -X POST http://localhost:3000/api/chat \
+    -H "Content-Type: application/json" \
+    -d '{"message": "What is our tech stack?"}'
